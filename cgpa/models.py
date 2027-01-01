@@ -1,10 +1,12 @@
 from django.db import models
 from django.contrib.auth.models import User
+from django.db.models.signals import post_save
+from django.dispatch import receiver
 
 
 class SystemSettings(models.Model):
     allow_user_subject_cutoffs = models.BooleanField(
-        default=True, 
+        default=True,
         help_text="If checked, normal users can edit grade cutoffs for individual subjects."
     )
 
@@ -76,3 +78,27 @@ class StudentGradeCutoff(models.Model):
 
     def __str__(self):
         return f"{self.student_course.user.username} - {self.student_course.master_course.code} - {self.master_cutoff.grade}: {self.min_marks}"
+
+
+DEFAULT_MASTER_CUTOFFS = [
+    ("A", 10.0, 90.0),
+    ("A-", 9.0, 80.0),
+    ("B", 8.0, 70.0),
+    ("B-", 7.0, 60.0),
+    ("C", 6.0, 50.0),
+    ("C-", 5.0, 40.0),
+]
+
+
+@receiver(post_save, sender=MasterCourse)
+def create_default_master_cutoffs(sender, instance, created, **kwargs):
+    if created:
+        for grade, grade_point, min_marks in DEFAULT_MASTER_CUTOFFS:
+            MasterGradeCutoff.objects.get_or_create(
+                master_course=instance,
+                grade=grade,
+                defaults={
+                    "grade_point": grade_point,
+                    "min_marks": min_marks,
+                },
+            )
